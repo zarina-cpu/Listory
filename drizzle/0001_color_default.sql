@@ -1,0 +1,1 @@
+ALTER TABLE "lists" ALTER COLUMN "color" SET DEFAULT '';
