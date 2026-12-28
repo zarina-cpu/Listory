@@ -10,6 +10,7 @@ export type FieldType =
   | "select"
   | "strings"
   | "palette"
+  | "vaccines"
   | "secret";
 
 export type Field = {
@@ -20,6 +21,8 @@ export type Field = {
   suffix?: string;
   placeholder?: string;
 };
+
+export type Vaccine = { name: string; date?: string; next?: string };
 
 export type StatusCode = "planned" | "active" | "done";
 export type Status = { code: StatusCode; label: string };
@@ -33,9 +36,12 @@ export type Template = {
   prompt: string;
   /** Progress of an entry, kept in `data.status`. Used instead of the tick. */
   statuses?: Status[];
+  /** Entries show a place for a photo even while they have none. */
+  photo?: boolean;
   /** Present when entries can be ticked off. */
   doneLabel?: string;
-  kind?: "habit" | "birthday";
+  /** "pet": entries are cards that open a page of their own. */
+  kind?: "habit" | "birthday" | "pet";
   fields: Field[];
 };
 
@@ -53,8 +59,22 @@ function statuses(planned: string, active: string | null, done: string): Status[
 
 export const TEMPLATES: Template[] = [
   {
-    id: "custom", name: "Свой список", hint: "Просто записи и заметки", icon: "list",
+    id: "custom", photo: true, name: "Свой список", hint: "Просто записи и заметки", icon: "list",
     prompt: "Новая запись", doneLabel: "Готово", fields: [],
+  },
+  {
+    id: "pets", name: "Животные", hint: "Карточка, прививки, фото", icon: "paw",
+    prompt: "Имя питомца", kind: "pet",
+    fields: [
+      { key: "year", label: "Год рождения", type: "number" },
+      { key: "breed", label: "Порода", type: "text" },
+      { key: "sex", label: "Пол", type: "select", options: ["Мальчик", "Девочка"] },
+      { key: "weight", label: "Вес", type: "number", suffix: "кг" },
+      { key: "chip", label: "Номер чипа", type: "text" },
+      { key: "vet", label: "Ветеринар, клиника", type: "text" },
+      { key: "about", label: "Описание", type: "textarea", placeholder: "Характер, привычки, корм, здоровье" },
+      { key: "vaccines", label: "Прививки", type: "vaccines" },
+    ],
   },
   {
     id: "shopping", name: "Покупки", hint: "Количество, цена", icon: "cart",
@@ -89,7 +109,7 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
-    id: "movies", name: "Фильмы", hint: "Постер, жанр, оценка", icon: "film",
+    id: "movies", photo: true, name: "Фильмы", hint: "Постер, жанр, оценка", icon: "film",
     prompt: "Название фильма",
     statuses: statuses("Планирую посмотреть", "Смотрю", "Просмотрено"),
     fields: [
@@ -99,7 +119,7 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
-    id: "books", name: "Книги", hint: "Автор, цитаты, оценка", icon: "book",
+    id: "books", photo: true, name: "Книги", hint: "Автор, цитаты, оценка", icon: "book",
     prompt: "Название книги",
     statuses: statuses("Планирую прочитать", "Читаю", "Прочитано"),
     fields: [
@@ -113,7 +133,7 @@ export const TEMPLATES: Template[] = [
     prompt: "Какую привычку развиваем?", kind: "habit", fields: [],
   },
   {
-    id: "birthdays", name: "Дни рождения", hint: "Сколько дней осталось", icon: "cake",
+    id: "birthdays", photo: true, name: "Дни рождения", hint: "Сколько дней осталось", icon: "cake",
     prompt: "Чей день рождения?", kind: "birthday",
     fields: [
       { key: "date", label: "Дата рождения", type: "date" },
@@ -121,7 +141,7 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
-    id: "travel", name: "Путешествия", hint: "Место и даты", icon: "plane",
+    id: "travel", photo: true, name: "Путешествия", hint: "Место и даты", icon: "plane",
     prompt: "Куда поедем?",
     statuses: statuses("Планирую поехать", "В поездке", "Посещено"),
     fields: [
@@ -132,18 +152,18 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
-    id: "places", name: "Места", hint: "Куда сходить", icon: "pin",
+    id: "places", photo: true, name: "Места", hint: "Куда сходить", icon: "pin",
     prompt: "Название места",
     statuses: statuses("Планирую сходить", null, "Посещено"),
     fields: [{ key: "place", label: "Адрес", type: "text" }, { key: "date", label: "Дата", type: "date" }, link],
   },
   {
-    id: "wishes", name: "Желания", hint: "Цена и ссылка", icon: "gift",
+    id: "wishes", photo: true, name: "Желания", hint: "Цена и ссылка", icon: "gift",
     prompt: "Чего хочется?",
     statuses: statuses("Хочу", "Коплю", "Исполнено"), fields: [price, link],
   },
   {
-    id: "dishes", name: "Блюда", hint: "Что приготовить", icon: "utensils",
+    id: "dishes", photo: true, name: "Блюда", hint: "Что приготовить", icon: "utensils",
     prompt: "Название блюда",
     statuses: statuses("Планирую приготовить", "Готовлю", "Приготовлено"),
     fields: [
@@ -161,7 +181,7 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
-    id: "recipes", name: "Рецепты", hint: "Ингредиенты и шаги", icon: "chef",
+    id: "recipes", photo: true, name: "Рецепты", hint: "Ингредиенты и шаги", icon: "chef",
     prompt: "Название рецепта",
     statuses: statuses("Планирую приготовить", "Готовлю", "Приготовлено"),
     fields: [
@@ -178,7 +198,7 @@ export const TEMPLATES: Template[] = [
     fields: [{ key: "answer", label: "Ответ", type: "textarea" }],
   },
   {
-    id: "medicine", name: "Лекарства и витамины", hint: "Дозировка, время, курс", icon: "pill",
+    id: "medicine", photo: true, name: "Лекарства и витамины", hint: "Дозировка, время, курс", icon: "pill",
     prompt: "Название",
     statuses: statuses("Планирую принимать", "Принимаю", "Курс окончен"),
     fields: [
@@ -214,7 +234,7 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
-    id: "games", name: "Игры и приложения", hint: "Платформа и оценка", icon: "gamepad",
+    id: "games", photo: true, name: "Игры и приложения", hint: "Платформа и оценка", icon: "gamepad",
     prompt: "Название",
     statuses: statuses("Планирую попробовать", "Пользуюсь", "Завершено"),
     fields: [
@@ -224,7 +244,7 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
-    id: "beauty", name: "Косметика и уход", hint: "Бренд, срок годности", icon: "sparkles",
+    id: "beauty", photo: true, name: "Косметика и уход", hint: "Бренд, срок годности", icon: "sparkles",
     prompt: "Название средства",
     statuses: statuses("Планирую купить", "Пользуюсь", "Закончилось"),
     fields: [

@@ -13,9 +13,18 @@ import { ListIcon } from "./icons";
 import { ItemCard } from "./item-card";
 import { ItemForm } from "./item-form";
 import { ListDialog } from "./list-dialog";
+import { PetCard, PetPage } from "./pet";
 import { SortableArea } from "./sortable";
 
-export function ListView({ id, onBack }: { id: string; onBack: () => void }) {
+/** Everything written in an entry, for the search. */
+function searchText(item: ItemDto): string {
+  const values = Object.values({ ...item.data, status: "" }).flat().map((v) => (v && typeof v === "object" ? Object.values(v).join(" ") : v));
+  return [item.title, ...item.notes.map((n) => n.text), ...values].join("\n").toLocaleLowerCase("ru");
+}
+
+export function ListView({
+  id, itemId, onBack, onOpenItem,
+}: { id: string; itemId: string | null; onBack: () => void; onOpenItem: (itemId: string | null) => void }) {
   const qc = useQueryClient();
   const key = ["list", id];
   const { data, error, refetch } = useQuery({ queryKey: key, queryFn: () => api<ListDetail>(`lists/${id}`) });
@@ -63,7 +72,7 @@ export function ListView({ id, onBack }: { id: string; onBack: () => void }) {
   const shown = items.filter(
     (i) =>
       (!status || statusOf(i.data) === status) &&
-      (!q || `${i.title}\n${i.note}\n${Object.values({ ...i.data, status: "" }).flat().join("\n")}`.toLocaleLowerCase("ru").includes(q)),
+      (!q || searchText(i).includes(q)),
   );
   const patch = (item: ItemDto, change: Partial<ItemDto>, request: () => Promise<unknown>) =>
     optimistic.mutate({ items: data.items.map((i) => (i.id === item.id ? { ...i, ...change } : i)), request });
@@ -86,6 +95,35 @@ export function ListView({ id, onBack }: { id: string; onBack: () => void }) {
       onAutoClose: commit,
       onDismiss: commit,
     });
+  }
+
+  const deleteDialog = deleting && (
+    <Dialog title="Удалить запись?" onClose={() => setDeleting(null)}>
+      <p className="mb-6">Запись «{deleting.title}» будет удалена.</p>
+      <div className="flex flex-wrap justify-end gap-3">
+        <button className="btn btn-soft" onClick={() => setDeleting(null)}>Отмена</button>
+        <button
+          className="btn btn-danger"
+          onClick={() => {
+            remove(deleting);
+            setDeleting(null);
+            if (itemId) onOpenItem(null);
+          }}
+        >
+          Удалить
+        </button>
+      </div>
+    </Dialog>
+  );
+  const isPets = template.kind === "pet";
+  const pet = isPets && itemId ? items.find((i) => i.id === itemId) : undefined;
+  if (pet) {
+    return (
+      <>
+        <PetPage key={pet.id} item={pet} template={template} listId={id} listTitle={list.title} onBack={() => onOpenItem(null)} onDelete={() => setDeleting(pet)} onSaved={refresh} />
+        {deleteDialog}
+      </>
+    );
   }
 
   return (
@@ -130,29 +168,18 @@ export function ListView({ id, onBack }: { id: string; onBack: () => void }) {
         rows={shown}
         onReorder={(rows) => optimistic.mutate({ items: rows, request: () => api(`lists/${id}/order`, "PUT", { ids: rows.map((r) => r.id) }) })}
       >
-        <ul className="grid gap-4">
-          {shown.map((item) => (
-            <ItemCard key={item.id} item={item} template={template} listId={id} sortable={!q && !status && items.length > 1} onPatch={patch} onDelete={() => setDeleting(item)} onSaved={refresh} />
-          ))}
+        <ul className={isPets ? "grid grid-cols-2 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]" : "grid gap-4"}>
+          {shown.map((item) => {
+            const sortable = !q && !status && items.length > 1;
+            return isPets ? (
+              <PetCard key={item.id} item={item} sortable={sortable} onOpen={() => onOpenItem(item.id)} />
+            ) : (
+              <ItemCard key={item.id} item={item} template={template} listId={id} sortable={sortable} onPatch={patch} onDelete={() => setDeleting(item)} onSaved={refresh} />
+            );
+          })}
         </ul>
       </SortableArea>
-      {deleting && (
-        <Dialog title="Удалить запись?" onClose={() => setDeleting(null)}>
-          <p className="mb-6">Запись «{deleting.title}» будет удалена.</p>
-          <div className="flex flex-wrap justify-end gap-3">
-            <button className="btn btn-soft" onClick={() => setDeleting(null)}>Отмена</button>
-            <button
-              className="btn btn-danger"
-              onClick={() => {
-                remove(deleting);
-                setDeleting(null);
-              }}
-            >
-              Удалить
-            </button>
-          </div>
-        </Dialog>
-      )}
+      {deleteDialog}
       {editList && <ListDialog list={list} onClose={() => setEditList(false)} />}
     </main>
   );

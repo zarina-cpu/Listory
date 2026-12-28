@@ -1,8 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { itemImages } from "@/db/schema";
-import { checkId, HttpError, ok, route } from "@/lib/server/api";
+import { body, checkId, HttpError, ok, route } from "@/lib/server/api";
 import { imageUrl, removeImages } from "@/lib/server/storage";
+import { imageUpdate } from "@/lib/validation";
 
 type P = { id: string };
 
@@ -22,6 +23,14 @@ export const GET = route<P>(async ({ params, userId }) => {
     status: 302,
     headers: { location: await imageUrl(image.key), "cache-control": "private, max-age=1800" },
   });
+});
+
+/** Makes the image the main photo of its entry. */
+export const PATCH = route<P>(async ({ req, params, userId }) => {
+  const image = await ownImage(params.id, userId);
+  await body(req, imageUpdate);
+  await db.update(itemImages).set({ mainAt: new Date() }).where(eq(itemImages.id, image.id));
+  return ok();
 });
 
 export const DELETE = route<P>(async ({ params, userId }) => {

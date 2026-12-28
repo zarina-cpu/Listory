@@ -31,6 +31,16 @@ function fieldSchema(f: Field): z.ZodType {
       return z.enum(f.options as [string, ...string[]]);
     case "strings":
       return z.array(z.string().trim().min(1).max(5000)).max(200);
+    case "vaccines":
+      return z
+        .array(
+          z.object({
+            name: z.string("Введите название прививки").trim().min(1, "Введите название прививки").max(300, "Название прививки слишком длинное"),
+            date: isoDay.optional(),
+            next: isoDay.optional(),
+          }),
+        )
+        .max(200);
     case "palette":
       return z.array(z.string().regex(/^#[0-9a-f]{6}$/i, "Цвет нужен в виде #RRGGBB")).max(24);
     case "url":
@@ -86,17 +96,23 @@ export const listUpdate = z.object({
 const secret = z.string().max(2000, "Пароль слишком длинный").nullable();
 export const itemCreate = z.object({
   title,
+  /** Becomes the first note of the entry. */
   note: z.string().max(20000).default(""),
   data: z.unknown(),
   secret: secret.optional(),
 });
 export const itemUpdate = z.object({
   title: title.optional(),
-  note: z.string().max(20000).optional(),
   done: z.boolean().optional(),
   data: z.unknown().optional(),
   secret: secret.optional(),
 });
 
+export const noteBody = z.object({
+  text: z.string("Напишите заметку").trim().min(1, "Напишите заметку").max(20000, "Заметка слишком длинная"),
+});
+
 export const orderBody = z.object({ ids: z.array(z.uuid()).min(1).max(5000) });
 export const checkBody = z.object({ day: isoDay, checked: z.boolean() });
+
+export const imageUpdate = z.object({ main: z.literal(true) });

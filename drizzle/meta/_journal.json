@@ -15,6 +15,20 @@
       "when": 1798360329116,
       "tag": "0001_color_default",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798454771236,
+      "tag": "0002_item_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798462587667,
+      "tag": "0003_image_main",
+      "breakpoints": true
     }
   ]
 }

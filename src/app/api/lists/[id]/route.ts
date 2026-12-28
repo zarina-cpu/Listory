@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { habitChecks, itemImages, items, lists } from "@/db/schema";
+import { habitChecks, itemImages, itemNotes, items, lists } from "@/db/schema";
 import { body, ok, ownList, route } from "@/lib/server/api";
 import { removeImages } from "@/lib/server/storage";
 import type { ListDetail } from "@/lib/types";
@@ -16,14 +16,16 @@ export const GET = route<P>(async ({ params, userId }) => {
     .where(eq(items.listId, list.id))
     .orderBy(asc(items.position), desc(items.createdAt));
   const ids = rows.map((r) => r.id);
-  const [images, checks] = ids.length
+  const [notes, images, checks] = ids.length
     ? await Promise.all([
-        db.select().from(itemImages).where(inArray(itemImages.itemId, ids)).orderBy(asc(itemImages.createdAt)),
+        db.select().from(itemNotes).where(inArray(itemNotes.itemId, ids)).orderBy(desc(itemNotes.createdAt)),
+        db.select().from(itemImages).where(inArray(itemImages.itemId, ids)).orderBy(sql`${itemImages.mainAt} desc nulls last`, asc(itemImages.createdAt)),
         list.template === "habits"
           ? db.select().from(habitChecks).where(inArray(habitChecks.itemId, ids))
           : Promise.resolve([]),
       ])
-    : [[], []];
+    : [[], [], []];
+  const notesBy = Map.groupBy(notes, (n) => n.itemId);
   const imagesBy = Map.groupBy(images, (i) => i.itemId);
   const checksBy = Map.groupBy(checks, (c) => c.itemId);
 
@@ -39,11 +41,11 @@ export const GET = route<P>(async ({ params, userId }) => {
     items: rows.map((r) => ({
       id: r.id,
       title: r.title,
-      note: r.note,
       done: r.done,
       position: r.position,
       data: r.data,
       hasSecret: r.secret !== null,
+      notes: (notesBy.get(r.id) ?? []).map((n) => ({ id: n.id, text: n.text, createdAt: n.createdAt.toISOString() })),
       images: (imagesBy.get(r.id) ?? []).map((i) => ({ id: i.id })),
       checks: (checksBy.get(r.id) ?? []).map((c) => c.day),
     })),

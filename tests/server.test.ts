@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { sniffImage } from "@/lib/server/images";
 import { decryptSecret, encryptSecret } from "@/lib/server/secrets";
 import { getTemplate, statusOf, TEMPLATES } from "@/lib/templates";
-import { dataSchema, normalizeUrl } from "@/lib/validation";
+import { dataSchema, normalizeUrl, noteBody } from "@/lib/validation";
 
 describe("secrets", () => {
   beforeAll(() => {
@@ -42,11 +42,22 @@ describe("templates", () => {
     for (const t of TEMPLATES) expect(!!t.statuses && !!t.doneLabel).toBe(false);
     expect([statusOf({}), statusOf({ status: "x" }), statusOf({ status: "done" })]).toEqual(["planned", "planned", "done"]);
   });
+  it("check vaccinations: a name is required, dates are optional and real", () => {
+    const pets = dataSchema(getTemplate("pets"));
+    const ok = { year: 2021, vaccines: [{ name: "От бешенства", date: "2026-03-01", next: "2027-03-01" }, { name: "Комплексная" }] };
+    expect(pets.parse({ ...ok, vaccines: [...ok.vaccines] })).toEqual(ok);
+    for (const bad of [{ name: " " }, { date: "2026-03-01" }, { name: "x", next: "2026-02-30" }]) expect(pets.safeParse({ vaccines: [bad] }).success).toBe(false);
+  });
   it("reject bad values", () => {
     expect(dataSchema(getTemplate("movies")).safeParse({ rating: 6 }).success).toBe(false);
     expect(dataSchema(getTemplate("todo")).safeParse({ due: "2026-02-30" }).success).toBe(false);
     expect(dataSchema(getTemplate("colors")).safeParse({ palette: ["red"] }).success).toBe(false);
   });
+});
+
+it("a note needs text", () => {
+  expect(noteBody.parse({ text: " а\nб " })).toEqual({ text: "а\nб" });
+  for (const text of ["", "  \n", undefined]) expect(noteBody.safeParse({ text }).success).toBe(false);
 });
 
 it("normalizeUrl adds https and refuses other schemes", () => {

@@ -5,13 +5,13 @@ import { Eye, EyeOff, ImagePlus, Plus, Star, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api-client";
-import { type Field, statusOf, type Template } from "@/lib/templates";
+import { type Field, statusOf, type Template, type Vaccine } from "@/lib/templates";
 import type { ItemDto } from "@/lib/types";
+import { makeMain, PHOTO_TYPES, photoProblem, uploadPhoto } from "./photo";
 import { StatusPicker } from "./status-picker";
 
 type Values = Record<string, unknown>;
 type Picked = { file: File; url: string };
-const MAX_BYTES = 5 * 1024 * 1024;
 
 /** Creates an entry, or edits `item` when it is given. */
 export function ItemForm({
@@ -21,12 +21,14 @@ export function ItemForm({
 }) {
   const [open, setOpen] = useState(!!item);
   const [title, setTitle] = useState(item?.title ?? "");
-  const [note, setNote] = useState(item?.note ?? "");
+  const [note, setNote] = useState("");
   const [data, setData] = useState<Values>(item?.data ?? {});
   // undefined: the stored password was not touched
   const [secret, setSecret] = useState<string | undefined>();
   const [picked, setPicked] = useState<Picked[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
+  /** Id of a stored image or url of a picked one; null leaves the first as main. */
+  const [main, setMain] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -35,20 +37,25 @@ export function ItemForm({
 
   const save = useMutation({
     mutationFn: async () => {
-      const payload = { title, note, data, secret };
+      const payload = { title, data, secret };
       const id = item
         ? (await api(`items/${item.id}`, "PATCH", payload), item.id)
-        : (await api<{ id: string }>(`lists/${listId}/items`, "POST", payload)).id;
+        : (await api<{ id: string }>(`lists/${listId}/items`, "POST", { ...payload, note })).id;
       // The entry is stored by now: an image problem must not make the user submit it twice.
       const problems: string[] = [];
       for (const imageId of removed) {
         await api(`images/${imageId}`, "DELETE").catch((e) => problems.push(e.message));
       }
-      for (const { file } of picked) {
-        const form = new FormData();
-        form.set("file", file);
-        await api(`items/${id}/images`, "POST", form).catch((e) => problems.push(`${file.name}: ${e.message}`));
+      let mainId = kept.some((i) => i.id === main) ? main : null;
+      for (const { file, url } of picked) {
+        try {
+          const image = await uploadPhoto(id, file);
+          if (url === main) mainId = image.id;
+        } catch (e) {
+          problems.push(`${file.name}: ${(e as Error).message}`);
+        }
       }
+      if (mainId) await makeMain(mainId).catch((e) => problems.push(e.message));
       return problems;
     },
     onSuccess: async (problems) => {
@@ -60,6 +67,7 @@ export function ItemForm({
       setData({});
       setSecret(undefined);
       setPicked([]);
+      setMain(null);
       titleRef.current?.focus();
     },
     onError: (e) => toast.error(e.message),
@@ -68,8 +76,8 @@ export function ItemForm({
   function pick(files: FileList | null) {
     const good: Picked[] = [];
     for (const file of files ?? []) {
-      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) toast.error(`${file.name}: подходят только JPEG, PNG и WebP`);
-      else if (file.size > MAX_BYTES) toast.error(`${file.name}: больше 5 МБ`);
+      const problem = photoProblem(file);
+      if (problem) toast.error(problem);
       else {
         const url = URL.createObjectURL(file);
         urls.current.push(url);
@@ -81,6 +89,8 @@ export function ItemForm({
   }
 
   const kept = (item?.images ?? []).filter((i) => !removed.includes(i.id));
+  const photoKeys = [...kept.map((i) => i.id), ...picked.map((p) => p.url)];
+  const mainKey = main && photoKeys.includes(main) ? main : photoKeys[0];
   return (
     <form
       className="grid gap-3"
@@ -113,24 +123,27 @@ export function ItemForm({
               />
             ))}
           </div>
-          <label className="grid gap-1.5">
-            <span className="text-sm font-medium">Заметка</span>
-            <textarea className="field" rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={20000} />
-          </label>
+          {/* A saved entry has its own list of notes below this form */}
+          {!item && (
+            <label className="grid gap-1.5">
+              <span className="text-sm font-medium">Заметка</span>
+              <textarea className="field" rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={20000} />
+            </label>
+          )}
           {(kept.length > 0 || picked.length > 0) && (
             <ul className="flex flex-wrap gap-2">
               {kept.map((i) => (
-                <Thumb key={i.id} src={`/api/images/${i.id}`} onRemove={() => setRemoved((r) => [...r, i.id])} />
+                <Thumb key={i.id} src={`/api/images/${i.id}`} main={mainKey === i.id} onMain={() => setMain(i.id)} onRemove={() => setRemoved((r) => [...r, i.id])} />
               ))}
               {picked.map((p) => (
-                <Thumb key={p.url} src={p.url} onRemove={() => setPicked((l) => l.filter((x) => x !== p))} />
+                <Thumb key={p.url} src={p.url} main={mainKey === p.url} onMain={() => setMain(p.url)} onRemove={() => setPicked((l) => l.filter((x) => x !== p))} />
               ))}
             </ul>
           )}
           <div className="flex flex-wrap gap-2">
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden aria-label="Файлы изображений" onChange={(e) => pick(e.target.files)} />
+            <input ref={fileRef} type="file" accept={PHOTO_TYPES} multiple hidden aria-label="Файлы изображений" onChange={(e) => pick(e.target.files)} />
             <button type="button" className="btn btn-soft mr-auto" onClick={() => fileRef.current?.click()}>
-              <ImagePlus className="size-5" aria-hidden />{template.id === "movies" ? "Постер" : "Изображение"}
+              <ImagePlus className="size-5" aria-hidden />{template.id === "movies" ? "Постер" : template.kind === "pet" ? "Фотографии" : "Изображение"}
             </button>
             <button type="button" className="btn btn-soft" onClick={() => (onCancel ? onCancel() : setOpen(false))}>{item ? "Отмена" : "Свернуть"}</button>
             <button className="btn btn-main" disabled={save.isPending}>{save.isPending ? "Сохраняем…" : "Сохранить"}</button>
@@ -141,11 +154,15 @@ export function ItemForm({
   );
 }
 
-function Thumb({ src, onRemove }: { src: string; onRemove: () => void }) {
+function Thumb({ src, main, onMain, onRemove }: { src: string; main: boolean; onMain: () => void; onRemove: () => void }) {
   return (
     <li className="relative">
       {/* eslint-disable-next-line @next/next/no-img-element -- private or local file, the optimizer cannot read it */}
       <img src={src} alt="" className="size-24 rounded-xl object-cover" />
+      <button type="button" title={main ? "Главное фото" : "Сделать главным"} aria-label="Главное фото" aria-pressed={main} onClick={onMain}
+        className="absolute left-1 top-1 grid size-8 place-items-center rounded-full bg-surface text-text">
+        <Star className={`size-4 ${main ? "fill-current" : ""}`} aria-hidden />
+      </button>
       <button type="button" aria-label="Убрать изображение" onClick={onRemove} className="absolute right-1 top-1 grid size-8 place-items-center rounded-full bg-action text-on-action">
         <X className="size-4" aria-hidden />
       </button>
@@ -205,6 +222,8 @@ function FieldInput({
       return <StringsInput field={f} value={(value as string[]) ?? []} onChange={onChange} />;
     case "palette":
       return <PaletteInput field={f} value={(value as string[]) ?? []} onChange={onChange} />;
+    case "vaccines":
+      return <VaccinesInput field={f} value={(value as Vaccine[]) ?? []} onChange={onChange} />;
     case "secret":
       return <SecretInput label={f.label} value={value as string | undefined} hasStored={!!hasStored} onChange={onChange} />;
     default:
@@ -251,6 +270,32 @@ function StringsInput({ field: f, value, onChange }: { field: Field; value: stri
           </div>
         ))}
         <button type="button" className="btn btn-soft justify-self-start" onClick={() => onChange([...value, ""])}><Plus className="size-5" aria-hidden />Добавить цитату</button>
+      </div>
+    </fieldset>
+  );
+}
+
+function VaccinesInput({ field: f, value, onChange }: { field: Field; value: Vaccine[]; onChange: (v: Vaccine[]) => void }) {
+  const set = (i: number, change: Partial<Vaccine>) => onChange(value.map((x, j) => (j === i ? { ...x, ...change } : x)));
+  return (
+    <fieldset className="col-span-full">
+      <legend className="mb-1.5 text-sm font-medium">{f.label}</legend>
+      <div className="grid gap-3">
+        {value.map((v, i) => (
+          <div key={i} className="grid items-end gap-3 rounded-2xl bg-sunken p-3 sm:grid-cols-[2fr_1fr_1fr_auto]">
+            <label className="grid gap-1.5"><span className="text-sm">Название</span>
+              <input className="field" value={v.name} placeholder="От бешенства" required maxLength={300} autoFocus={v.name === ""} onChange={(e) => set(i, { name: e.target.value })} />
+            </label>
+            <label className="grid gap-1.5"><span className="text-sm">Сделана</span>
+              <input className="field" type="date" max="9999-12-31" value={v.date ?? ""} onChange={(e) => set(i, { date: e.target.value || undefined })} />
+            </label>
+            <label className="grid gap-1.5"><span className="text-sm">Следующая</span>
+              <input className="field" type="date" max="9999-12-31" value={v.next ?? ""} onChange={(e) => set(i, { next: e.target.value || undefined })} />
+            </label>
+            <button type="button" className="icon-btn justify-self-end" aria-label={`Убрать прививку ${v.name || i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}><X className="size-5" aria-hidden /></button>
+          </div>
+        ))}
+        <button type="button" className="btn btn-soft justify-self-start" onClick={() => onChange([...value, { name: "" }])}><Plus className="size-5" aria-hidden />Добавить прививку</button>
       </div>
     </fieldset>
   );

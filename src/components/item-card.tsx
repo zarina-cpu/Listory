@@ -5,9 +5,11 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api-client";
 import { addDays, formatDay, nextBirthday, plural, streak, toDay } from "@/lib/dates";
-import { type Field, statusOf, type Template } from "@/lib/templates";
+import { type Field, statusOf, type Template, type Vaccine } from "@/lib/templates";
 import type { ItemDto } from "@/lib/types";
 import { ItemForm } from "./item-form";
+import { Notes } from "./notes";
+import { MainButton, PhotoSlot } from "./photo";
 import { useSortableRow } from "./sortable";
 import { StatusPicker } from "./status-picker";
 
@@ -30,17 +32,21 @@ export function ItemCard({
   const [editing, setEditing] = useState(false);
   const { row, handle } = useSortableRow(item.id, item.title, !sortable || editing);
 
+  // Same key in both views, so a note being written survives opening the editor
+  const notes = <Notes key="notes" item={item} onSaved={onSaved} />;
   if (editing) {
     return (
       <li {...row} className="panel rounded-3xl p-4 sm:p-5">
         <ItemForm template={template} listId={listId} item={item} onSaved={onSaved} onCancel={() => setEditing(false)} />
+        {notes}
       </li>
     );
   }
-  const poster = template.id === "movies" ? item.images[0] : undefined;
-  const gallery = poster ? item.images.slice(1) : item.images;
-  const short = template.fields.filter((f) => !["textarea", "strings", "palette", "secret", "url"].includes(f.type) && has(item, f));
-  const long = template.fields.filter((f) => ["textarea", "strings", "palette"].includes(f.type) && has(item, f));
+  const [photo, ...gallery] = item.images;
+  // Posters and book covers are taller than they are wide
+  const photoSize = ["movies", "books"].includes(template.id) ? "h-36 w-24" : "size-20 sm:size-24";
+  const short = template.fields.filter((f) => !isLong(f) && !["secret", "url"].includes(f.type) && hasValue(item.data[f.key]));
+  const long = template.fields.filter((f) => isLong(f) && hasValue(item.data[f.key]));
   const url = item.data.url as string | undefined;
 
   return (
@@ -57,7 +63,11 @@ export function ItemCard({
             </span>
           </button>
         )}
-        {poster && <Picture id={poster.id} title={item.title} className="h-36 w-24 flex-none" />}
+        {photo ? (
+          <Picture key={photo.id} id={photo.id} title={item.title} className={`flex-none ${photoSize}`} />
+        ) : (
+          template.photo && <PhotoSlot itemId={item.id} title={item.title} className="size-20" onSaved={onSaved} />
+        )}
         <div className="min-w-0 flex-1 pt-2">
           <h3 className={`font-semibold leading-snug ${item.done && template.doneLabel ? "text-muted line-through" : ""}`}>{item.title}</h3>
           {short.length > 0 && (
@@ -97,22 +107,26 @@ export function ItemCard({
       )}
       {template.kind === "habit" && <Habit item={item} onPatch={onPatch} />}
       {long.map((f) => <LongValue key={f.key} field={f} value={item.data[f.key]} />)}
-      {item.note && <p className="mt-3 whitespace-pre-wrap">{item.note}</p>}
       {gallery.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {gallery.map((i) => <Picture key={i.id} id={i.id} title={item.title} className="size-28" />)}
+          {gallery.map((i) => (
+            <div key={i.id} className="relative">
+              <Picture id={i.id} title={item.title} className="size-28" />
+              <MainButton imageId={i.id} title={item.title} className="absolute right-1 top-1" onSaved={onSaved} />
+            </div>
+          ))}
         </div>
       )}
+      {notes}
     </li>
   );
 }
 
-const has = (item: ItemDto, f: Field) => {
-  const v = item.data[f.key];
-  return v !== undefined && v !== null && v !== "";
-};
+export const hasValue = (v: unknown) => v !== undefined && v !== null && v !== "";
+/** Fields shown under the entry rather than in its summary line. */
+export const isLong = (f: Field) => ["textarea", "strings", "palette", "vaccines"].includes(f.type);
 
-function ShortValue({ field: f, value }: { field: Field; value: unknown }) {
+export function ShortValue({ field: f, value }: { field: Field; value: unknown }) {
   if (f.type === "date") return <>{formatDay(value as string)}</>;
   if (f.type === "rating") {
     return (
@@ -136,7 +150,27 @@ function ShortValue({ field: f, value }: { field: Field; value: unknown }) {
   return <>{String(value)}</>;
 }
 
-function LongValue({ field: f, value }: { field: Field; value: unknown }) {
+export function LongValue({ field: f, value }: { field: Field; value: unknown }) {
+  if (f.type === "vaccines") {
+    return (
+      <div className="mt-5">
+        <h2 className="mb-2 font-semibold">{f.label}</h2>
+        <ul className="grid gap-2">
+          {(value as Vaccine[]).map((v, i) => (
+            <li key={i} className="rounded-2xl bg-sunken px-4 py-3">
+              <p className="break-words font-medium">{v.name}</p>
+              {(v.date || v.next) && (
+                <p className="flex flex-wrap gap-x-4 text-sm text-muted">
+                  {v.date && <span>Сделана: {formatDay(v.date)}</span>}
+                  {v.next && <span>Следующая: {formatDay(v.next)}</span>}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
   if (f.type === "strings") {
     return (
       <div className="mt-3 grid gap-2">
@@ -163,7 +197,7 @@ function LongValue({ field: f, value }: { field: Field; value: unknown }) {
   );
 }
 
-function Picture({ id, title, className }: { id: string; title: string; className: string }) {
+export function Picture({ id, title, className }: { id: string; title: string; className: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <div className={`grid place-items-center rounded-xl bg-sunken p-2 text-center text-xs text-muted ${className}`}>Изображение недоступно</div>;
   return (

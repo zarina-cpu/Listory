@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { items, lists } from "@/db/schema";
+import { itemNotes, items, lists } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 
 export class HttpError extends Error {
@@ -71,6 +71,13 @@ export async function ownItem(id: string, userId: string) {
     .where(and(eq(items.id, id), eq(items.userId, userId)));
   if (!row) throw new HttpError(404, "Запись не найдена");
   return row;
+}
+
+export async function ownNote(id: string, userId: string) {
+  checkId(id);
+  const [note] = await db.select().from(itemNotes).where(and(eq(itemNotes.id, id), eq(itemNotes.userId, userId)));
+  if (!note) throw new HttpError(404, "Заметка не найдена");
+  return note;
 }
 
 export { checkId };

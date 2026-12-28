@@ -45,6 +45,7 @@ export const items = pgTable(
       .references(() => lists.id, { onDelete: "cascade" }),
     userId: text("user_id").notNull(),
     title: text("title").notNull(),
+    /** Replaced by `item_notes`; kept so notes written before that are never lost. */
     note: text("note").notNull().default(""),
     done: boolean("done").notNull().default(false),
     position: integer("position").notNull().default(0),
@@ -57,6 +58,21 @@ export const items = pgTable(
   (t) => [index("items_list_position_idx").on(t.listId, t.position)],
 );
 
+export const itemNotes = pgTable(
+  "item_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    text: text("text").notNull(),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [index("item_notes_item_idx").on(t.itemId)],
+);
+
 export const itemImages = pgTable(
   "item_images",
   {
@@ -66,6 +82,8 @@ export const itemImages = pgTable(
       .references(() => items.id, { onDelete: "cascade" }),
     userId: text("user_id").notNull(),
     key: text("key").notNull(),
+    /** When it was last chosen as the main photo; the latest choice comes first. */
+    mainAt: timestamp("main_at", { withTimezone: true }),
     createdAt,
   },
   (t) => [index("item_images_item_idx").on(t.itemId)],

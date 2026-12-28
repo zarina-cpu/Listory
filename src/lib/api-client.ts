@@ -9,7 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-export const DATA_CACHE = "listory-data";
+export const DATA_CACHE = "listory-data-v2";
 
 /** Removes everything the offline cache knows about the account. */
 export async function clearOfflineData() {

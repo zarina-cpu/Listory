@@ -1,6 +1,6 @@
 // Offline support: static files and the page shell from cache, list data from the last successful answer.
-const SHELL = "listory-shell-v9";
-const DATA = "listory-data"; // same name in src/lib/api-client.ts
+const SHELL = "listory-shell-v10";
+const DATA = "listory-data-v2"; // same name in src/lib/api-client.ts
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {

@@ -16,10 +16,11 @@ const subscribe = (cb: () => void) => {
 };
 
 export function AppView() {
-  const listId = useSearchParams().get("list");
+  const params = useSearchParams();
+  const listId = params.get("list");
   const online = useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
-  const open = useCallback((id: string | null) => {
-    window.history.pushState(null, "", id ? `/?list=${id}` : "/");
+  const open = useCallback((id: string | null, itemId?: string | null) => {
+    window.history.pushState(null, "", id ? `/?list=${id}${itemId ? `&item=${itemId}` : ""}` : "/");
     window.scrollTo(0, 0);
   }, []);
   return (
@@ -30,7 +31,7 @@ export function AppView() {
           Нет интернета: можно смотреть открытые ранее списки, изменения недоступны
         </p>
       )}
-      {listId ? <ListView key={listId} id={listId} onBack={() => open(null)} /> : <Home onOpen={open} />}
+      {listId ? <ListView key={listId} id={listId} itemId={params.get("item")} onBack={() => open(null)} onOpenItem={(itemId) => open(listId, itemId)} /> : <Home onOpen={open} />}
     </>
   );
 }
